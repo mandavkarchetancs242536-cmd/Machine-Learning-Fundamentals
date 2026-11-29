@@ -1,50 +1,163 @@
-import numpy as np
 import pandas as pd
+import numpy as np
 import matplotlib.pyplot as plt
-import seaborn as sns
-from sklearn.model_selection import train_test_split
-from sklearn.neighbors import KNeighborsClassifier
-from sklearn.metrics import accuracy_score, confusion_matrix
-from sklearn.preprocessing import StandardScaler, LabelEncoder
 
+from sklearn.model_selection import train_test_split
+from sklearn.preprocessing import StandardScaler, LabelEncoder
+from sklearn.neighbors import KNeighborsClassifier
+from sklearn.metrics import accuracy_score, classification_report
 
 df = pd.read_csv("breast-cancer.csv")
 
-X = df.drop(["id", "diagnosis"], axis=1).values
-y = LabelEncoder().fit_transform(df["diagnosis"])
+print("FIRST 5 ROWS:")
+print(df.head())
+
+print("\nDATASET SHAPE:")
+print(df.shape)
+
+if "id" in df.columns:
+    df.drop("id", axis=1, inplace=True)
+
+
+if "Unnamed: 32" in df.columns:
+    df.drop("Unnamed: 32", axis=1, inplace=True)
+
+le = LabelEncoder()
+df["diagnosis"] = le.fit_transform(df["diagnosis"])
+
+print("\nDIAGNOSIS VALUES:")
+print(df["diagnosis"].value_counts())
+
+
+X = df.drop("diagnosis", axis=1)
+y = df["diagnosis"]
+
+
+
 
 X_train, X_test, y_train, y_test = train_test_split(
-    X, y, test_size=0.2, random_state=10, stratify=y)
-
+    X, y,
+    test_size=0.2,
+    random_state=42,
+    stratify=y
+)
 
 scaler = StandardScaler()
+
 X_train = scaler.fit_transform(X_train)
 X_test = scaler.transform(X_test)
 
+metrics = ["euclidean", "manhattan", "minkowski", "chebyshev"]
 
-metrics = ["euclidean", "manhattan", "minkowski"]
-accuracies = []
+accuracies = {}
 
 for metric in metrics:
-    model = KNeighborsClassifier(n_neighbors=5, metric=metric)
-    model.fit(X_train, y_train)
-    y_pred = model.predict(X_test)
+
+    knn = KNeighborsClassifier(
+        n_neighbors=5,
+        metric=metric
+    )
+
+    knn.fit(X_train, y_train)
+
+    y_pred = knn.predict(X_test)
 
     accuracy = accuracy_score(y_test, y_pred)
-    accuracies.append(accuracy * 100)
 
-    print("\nMetric:", metric)
+    accuracies[metric] = accuracy * 100
+
+    print("\nDistance Metric:", metric)
     print("Accuracy:", accuracy * 100, "%")
 
 
-cm = confusion_matrix(y_test, y_pred, labels=[0, 1])
+best_metric = max(accuracies, key=accuracies.get)
 
-sns.heatmap(cm, annot=True, fmt="d", cmap="Blues",
-            xticklabels=["Benign", "Malignant"],
-            yticklabels=["Benign", "Malignant"])
+best_knn = KNeighborsClassifier(
+    n_neighbors=5,
+    metric=best_metric
+)
 
-plt.xlabel("Predicted")
-plt.ylabel("Actual")
-plt.title("Breast Cancer Confusion Matrix")
+best_knn.fit(X_train, y_train)
+
+y_pred = best_knn.predict(X_test)
+
+print("\nBEST DISTANCE METRIC:", best_metric)
+
+print("\nCLASSIFICATION REPORT:")
+print(classification_report(
+    y_test,
+    y_pred,
+    target_names=["Benign", "Malignant"]
+))
+
+
+print("\nMANUAL EUCLIDEAN DISTANCES:")
+
+for i in range(5):
+
+    distances = np.sqrt(
+        np.sum((X_train - X_test[i]) ** 2, axis=1)
+    )
+
+    nearest_indices = np.argsort(distances)[:5]
+
+    print("\nTest Sample:", i + 1)
+    print("Nearest 5 Distances:", distances[nearest_indices])
+    print("Nearest 5 Labels:", y_train.iloc[nearest_indices].values)
+
+
+diagnosis_counts = df["diagnosis"].value_counts()
+
+plt.figure(figsize=(6, 4))
+
+plt.bar(
+    ["Benign", "Malignant"],
+    [diagnosis_counts.get(0, 0), diagnosis_counts.get(1, 0)],
+    color=["skyblue", "salmon"]
+)
+
+plt.title("Breast Cancer Diagnosis Distribution")
+plt.xlabel("Diagnosis")
+plt.ylabel("Number of Patients")
 plt.show()
 
+
+plt.figure(figsize=(7, 5))
+
+plt.scatter(
+    df["radius_mean"],
+    df["texture_mean"],
+    c=df["diagnosis"],
+    cmap="coolwarm"
+)
+
+plt.title("Mean Radius vs Mean Texture")
+plt.xlabel("Mean Radius")
+plt.ylabel("Mean Texture")
+plt.colorbar(label="Diagnosis (0=Benign, 1=Malignant)")
+plt.show()
+
+
+plt.figure(figsize=(7, 5))
+
+plt.plot(
+    list(accuracies.keys()),
+    list(accuracies.values()),
+    marker="o",
+    linewidth=2
+)
+
+plt.title("KNN Accuracy Comparison")
+plt.xlabel("Distance Metrics")
+plt.ylabel("Accuracy (%)")
+plt.ylim(0, 100)
+plt.grid(True)
+plt.show()
+
+print("\nFINAL ACCURACY COMPARISON:")
+
+for metric, accuracy in accuracies.items():
+    print(metric, ":", accuracy, "%")
+
+print("\nBest Distance Metric:", best_metric)
+print("KNN Breast Cancer Classification Completed Successfully!")
