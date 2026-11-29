@@ -1,53 +1,297 @@
-import numpy as np
 import pandas as pd
+import numpy as np
 import matplotlib.pyplot as plt
+import math
+
+from collections import Counter
 from sklearn.model_selection import train_test_split
+from sklearn.preprocessing import StandardScaler, LabelEncoder
 from sklearn.neighbors import KNeighborsClassifier
-from sklearn.metrics import accuracy_score
+from sklearn.metrics import accuracy_score, confusion_matrix
+from sklearn.metrics import classification_report, ConfusionMatrixDisplay
 
 df = pd.read_csv("iris.csv")
+
+columns = [
+    "sepal_length",
+    "sepal_width",
+    "petal_length",
+    "petal_width"
+]
+
+species_names = {
+    0: "Setosa",
+    1: "Versicolor",
+    2: "Virginica"
+}
+
+encoder = LabelEncoder()
+
+df["species"] = encoder.fit_transform(df["species"])
+
+print("========== KNN BOTANICAL SPECIES IDENTIFICATION ==========")
+
+print("\nDataset Loaded Successfully!")
+print("Total Records:", len(df))
+
+print("\nFirst 5 Records:")
+print(df.head())
+
+print("\nDataset Information:")
+print(df.info())
+
+print("\nSpecies Distribution:")
+print(df["species"].value_counts().sort_index())
+
+
+
+
+plt.figure(figsize=(7, 5))
+
+counts = df["species"].value_counts().sort_index()
+
+plt.pie(
+    counts.values,
+    labels=[species_names[i] for i in counts.index],
+    autopct="%1.1f%%",
+    startangle=90
+)
+
+plt.title("Iris Flower Species Distribution")
+
+plt.tight_layout()
+
+
+
+
 X = df.drop("species", axis=1).values
 y = df["species"].values
 
+
+
+
+plt.figure(figsize=(8, 5))
+
+for species in [0, 1, 2]:
+
+    subset = df[df["species"] == species]
+
+    plt.scatter(
+        subset["petal_length"],
+        subset["petal_width"],
+        label=species_names[species],
+        alpha=0.7
+    )
+
+plt.title("Iris Species Petal Measurement Comparison")
+plt.xlabel("Petal Length (cm)")
+plt.ylabel("Petal Width (cm)")
+plt.legend()
+plt.grid(alpha=0.3)
+
+plt.tight_layout()
+
+
+
+
 X_train, X_test, y_train, y_test = train_test_split(
-    X, y, test_size=0.2, random_state=10)
+    X,
+    y,
+    test_size=0.2,
+    random_state=42,
+    stratify=y
+)
+
+print("\nTraining Samples:", len(X_train))
+print("Testing Samples:", len(X_test))
+
+
+
+
+scaler = StandardScaler()
+
+X_train = scaler.fit_transform(X_train)
+X_test = scaler.transform(X_test)
+
+
+
+
+k_values = [3, 5, 7]
 
 accuracies = []
+models = {}
 
-for k in [3, 5, 7]:
-    model = KNeighborsClassifier(n_neighbors=k, metric="euclidean")
+print("\n========== KNN ACCURACY RESULTS ==========")
+
+for k in k_values:
+
+    model = KNeighborsClassifier(
+        n_neighbors=k,
+        metric="euclidean"
+    )
+
     model.fit(X_train, y_train)
-    y_pred = model.predict(X_test)
-    accuracy = accuracy_score(y_test, y_pred)
+
+    predictions = model.predict(X_test)
+
+    accuracy = accuracy_score(y_test, predictions)
+
     accuracies.append(accuracy * 100)
-    print("\nK =", k, "\nAccuracy:", accuracy * 100, "%")
 
-plt.bar([3, 5, 7], accuracies)
-plt.xlabel("K Values")
+    models[k] = model
+
+    print("\nK =", k)
+    print("Accuracy:", round(accuracy * 100, 2), "%")
+
+
+
+
+plt.figure(figsize=(8, 5))
+
+plt.bar(
+    [str(k) for k in k_values],
+    accuracies,
+    width=0.5
+)
+
+plt.title("KNN Accuracy Comparison on Iris Dataset")
+plt.xlabel("Number of Neighbors (K)")
 plt.ylabel("Accuracy (%)")
-plt.title("KNN Accuracy Comparison")
-plt.xticks([3, 5, 7])
-plt.grid(axis="y")
-plt.show()
+plt.ylim(0, 110)
+plt.grid(axis="y", alpha=0.3)
 
-print("\nMANUAL DISTANCE CALCULATION")
+for i in range(len(k_values)):
+
+    plt.text(
+        i,
+        accuracies[i] + 1,
+        str(round(accuracies[i], 2)) + "%",
+        ha="center"
+    )
+
+plt.tight_layout()
+
+def euclidean_distance(a, b):
+
+    distance = 0
+
+    for i in range(len(a)):
+
+        distance += (a[i] - b[i]) ** 2
+
+    return math.sqrt(distance)
+
+
+
+
+print("\n========== MANUAL EUCLIDEAN DISTANCE ==========")
 
 for i in range(5):
+
+    test_sample = X_test[i]
+
     distances = []
+
     for j in range(len(X_train)):
-        d = np.sqrt(np.sum((X_test[i] - X_train[j]) ** 2))
+
+        d = euclidean_distance(
+            test_sample,
+            X_train[j]
+        )
+
         distances.append((d, y_train[j]))
 
     distances.sort(key=lambda x: x[0])
-    print("\nTest Sample", i + 1)
-    print("Actual Species:", y_test[i])
 
-    for k in [3, 5, 7]:
-        labels = [x[1] for x in distances[:k]]
-        prediction = max(set(labels), key=labels.count)
-        print("K =", k, "Predicted:", prediction)
+    print("\nTest Sample:", i + 1)
 
-    print("First 5 Training Distances:")
-    for d, label in distances[:5]:
-        print("Distance:", round(d, 3), "Species:", label)
+    print(
+        "Actual Species:",
+        species_names[y_test[i]]
+    )
 
+    for k in k_values:
+
+        nearest = distances[:k]
+
+        labels = [item[1] for item in nearest]
+
+        prediction = min(
+            set(labels),
+            key=lambda label: (-labels.count(label), label)
+        )
+
+        print("\nK =", k)
+        print("Nearest Distances:")
+
+        for distance, label in nearest:
+
+            print(
+                round(distance, 4),
+                "-",
+                species_names[label]
+            )
+
+        print(
+            "Predicted Species:",
+            species_names[prediction]
+        )
+
+
+
+
+best_index = accuracies.index(max(accuracies))
+best_k = k_values[best_index]
+
+best_model = models[best_k]
+
+best_predictions = best_model.predict(X_test)
+
+print("\n========== BEST MODEL ==========")
+
+print("Best K Value:", best_k)
+
+print(
+    "Best Accuracy:",
+    round(accuracies[best_index], 2),
+    "%"
+)
+
+print("\nClassification Report:")
+
+print(
+    classification_report(
+        y_test,
+        best_predictions,
+        labels=[0, 1, 2],
+        target_names=["Setosa", "Versicolor", "Virginica"],
+        zero_division=0
+    )
+)
+
+
+
+
+cm = confusion_matrix(
+    y_test,
+    best_predictions,
+    labels=[0, 1, 2]
+)
+
+display = ConfusionMatrixDisplay(
+    confusion_matrix=cm,
+    display_labels=["Setosa", "Versicolor", "Virginica"]
+)
+
+fig, ax = plt.subplots(figsize=(7, 5))
+
+display.plot(
+    ax=ax,
+    cmap="Greens",
+    values_format="d"
+)
+
+plt.title("Iris KNN Confusion Matrix (K = " + str(best_k) + ")")
+plt.tight_layout()
+
+plt.show()
