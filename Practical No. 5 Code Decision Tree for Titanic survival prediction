@@ -1,0 +1,101 @@
+import pandas as pd
+import numpy as np
+import matplotlib.pyplot as plt
+
+from sklearn.model_selection import train_test_split
+from sklearn.tree import DecisionTreeClassifier, plot_tree
+from sklearn.compose import ColumnTransformer
+from sklearn.pipeline import Pipeline
+from sklearn.impute import SimpleImputer
+from sklearn.preprocessing import OneHotEncoder
+from sklearn.metrics import accuracy_score
+
+df = pd.read_csv("Titanic-Dataset.csv")
+
+print("First 5 Rows:")
+print(df.head())
+
+X = df[['Pclass', 'Sex', 'Age', 'SibSp', 'Parch',
+        'Fare', 'Embarked']]
+y = df['Survived']
+
+plt.figure(figsize=(6, 4))
+y.value_counts().sort_index().plot(kind='bar', edgecolor='black')
+plt.title("Titanic Survival Count")
+plt.xlabel("Survival (0 = No, 1 = Yes)")
+plt.ylabel("Number of Passengers")
+plt.xticks(rotation=0)
+plt.show()
+
+num_features = ['Pclass', 'Age', 'SibSp', 'Parch', 'Fare']
+cat_features = ['Sex', 'Embarked']
+
+num_transformer = Pipeline(steps=[
+    ('imputer', SimpleImputer(strategy='median'))
+])
+
+cat_transformer = Pipeline(steps=[
+    ('imputer', SimpleImputer(strategy='most_frequent')),
+    ('encoder', OneHotEncoder(handle_unknown='ignore'))
+])
+
+preprocessor = ColumnTransformer(transformers=[
+    ('num', num_transformer, num_features),
+    ('cat', cat_transformer, cat_features)
+])
+
+X_train, X_test, y_train, y_test = train_test_split(
+    X, y, test_size=0.2, random_state=42, stratify=y
+)
+
+model = Pipeline(steps=[
+    ('preprocessor', preprocessor),
+    ('classifier', DecisionTreeClassifier(
+        criterion='entropy',
+        max_depth=4,
+        random_state=42
+    ))
+])
+
+model.fit(X_train, y_train)
+
+y_pred = model.predict(X_test)
+
+print("\nAccuracy:", accuracy_score(y_test, y_pred) * 100, "%")
+
+survival_class = df.groupby('Pclass')['Survived'].mean()
+
+plt.figure(figsize=(6, 4))
+plt.bar(survival_class.index, survival_class.values,
+        edgecolor='black')
+plt.title("Survival Rate by Passenger Class")
+plt.xlabel("Passenger Class")
+plt.ylabel("Survival Rate")
+plt.xticks([1, 2, 3])
+plt.show()
+
+tree = model.named_steps['classifier']
+
+feature_names = model.named_steps[
+    'preprocessor'
+].get_feature_names_out()
+
+plt.figure(figsize=(9, 5))
+plt.barh(feature_names, tree.feature_importances_,
+         edgecolor='black')
+plt.title("Feature Importance in Titanic Survival")
+plt.xlabel("Importance")
+plt.ylabel("Features")
+plt.tight_layout()
+plt.show()
+
+plt.figure(figsize=(18, 9))
+plot_tree(
+    tree,
+    feature_names=feature_names,
+    class_names=['Not Survived', 'Survived'],
+    filled=True,
+    rounded=True
+)
+plt.title("Decision Tree - Titanic Survival Prediction")
+plt.show()
