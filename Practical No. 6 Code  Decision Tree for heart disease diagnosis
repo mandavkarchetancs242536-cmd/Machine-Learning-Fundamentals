@@ -1,0 +1,167 @@
+import pandas as pd
+import numpy as np
+import matplotlib.pyplot as plt
+
+from sklearn.model_selection import train_test_split
+from sklearn.tree import DecisionTreeClassifier, plot_tree
+from sklearn.compose import ColumnTransformer
+from sklearn.pipeline import Pipeline
+from sklearn.impute import SimpleImputer
+from sklearn.preprocessing import OneHotEncoder
+from sklearn.metrics import accuracy_score, f1_score
+
+df = pd.read_csv("heart_disease_uci.csv")
+
+print("First 5 Rows:")
+print(df.head())
+
+df.drop(['id', 'dataset'], axis=1, inplace=True)
+
+df['num'] = (df['num'] > 0).astype(int)
+
+X = df.drop('num', axis=1)
+y = df['num']
+
+num_features = [
+    'age', 'trestbps', 'chol',
+    'thalch', 'oldpeak', 'ca'
+]
+
+cat_features = [
+    'sex', 'cp', 'fbs', 'restecg',
+    'exang', 'slope', 'thal'
+]
+
+plt.figure(figsize=(6, 4))
+y.value_counts().sort_index().plot(
+    kind='bar', edgecolor='black'
+)
+plt.title("Heart Disease Distribution")
+plt.xlabel("Heart Disease (0 = No, 1 = Yes)")
+plt.ylabel("Number of Patients")
+plt.xticks(rotation=0)
+plt.show()
+
+plt.figure(figsize=(7, 5))
+plt.scatter(
+    df['age'], df['chol'],
+    c=y, cmap='coolwarm',
+    alpha=0.6, edgecolors='black'
+)
+plt.colorbar(label='Heart Disease (0 = No, 1 = Yes)')
+plt.title("Age vs Cholesterol Level")
+plt.xlabel("Age")
+plt.ylabel("Cholesterol")
+plt.show()
+
+num_transformer = Pipeline(steps=[
+    ('imputer', SimpleImputer(strategy='median'))
+])
+
+cat_transformer = Pipeline(steps=[
+    ('imputer', SimpleImputer(strategy='most_frequent')),
+    ('encoder', OneHotEncoder(handle_unknown='ignore'))
+])
+
+preprocessor = ColumnTransformer(transformers=[
+    ('num', num_transformer, num_features),
+    ('cat', cat_transformer, cat_features)
+])
+
+X_train, X_test, y_train, y_test = train_test_split(
+    X, y,
+    test_size=0.2,
+    random_state=42,
+    stratify=y
+)
+
+gini_model = Pipeline(steps=[
+    ('preprocessor', preprocessor),
+    ('classifier', DecisionTreeClassifier(
+        criterion='gini',
+        max_depth=4,
+        random_state=42
+    ))
+])
+
+entropy_model = Pipeline(steps=[
+    ('preprocessor', preprocessor),
+    ('classifier', DecisionTreeClassifier(
+        criterion='entropy',
+        max_depth=4,
+        random_state=42
+    ))
+])
+
+gini_model.fit(X_train, y_train)
+entropy_model.fit(X_train, y_train)
+
+gini_pred = gini_model.predict(X_test)
+entropy_pred = entropy_model.predict(X_test)
+
+gini_accuracy = accuracy_score(y_test, gini_pred) * 100
+entropy_accuracy = accuracy_score(y_test, entropy_pred) * 100
+
+gini_f1 = f1_score(y_test, gini_pred)
+entropy_f1 = f1_score(y_test, entropy_pred)
+
+print("\n--- Gini vs Entropy Comparison ---")
+
+print("Gini Accuracy:", gini_accuracy, "%")
+print("Entropy Accuracy:", entropy_accuracy, "%")
+
+print("Gini F1 Score:", gini_f1)
+print("Entropy F1 Score:", entropy_f1)
+
+plt.figure(figsize=(7, 5))
+
+criteria = ['Gini', 'Entropy']
+accuracies = [gini_accuracy, entropy_accuracy]
+
+plt.bar(criteria, accuracies, edgecolor='black')
+
+plt.title("Gini vs Entropy Accuracy Comparison")
+plt.xlabel("Decision Tree Criterion")
+plt.ylabel("Accuracy (%)")
+plt.ylim(0, 100)
+
+for i, value in enumerate(accuracies):
+    plt.text(i, value + 1, f'{value:.2f}%', ha='center')
+
+plt.show()
+
+feature_names = gini_model.named_steps[
+    'preprocessor'
+].get_feature_names_out()
+
+gini_tree = gini_model.named_steps['classifier']
+entropy_tree = entropy_model.named_steps['classifier']
+
+plt.figure(figsize=(20, 9))
+
+plt.subplot(1, 2, 1)
+plot_tree(
+    gini_tree,
+    feature_names=feature_names,
+    class_names=['No Disease', 'Disease'],
+    filled=True,
+    rounded=True,
+    max_depth=3,
+    fontsize=7
+)
+plt.title("Decision Tree - Gini")
+
+plt.subplot(1, 2, 2)
+plot_tree(
+    entropy_tree,
+    feature_names=feature_names,
+    class_names=['No Disease', 'Disease'],
+    filled=True,
+    rounded=True,
+    max_depth=3,
+    fontsize=7
+)
+plt.title("Decision Tree - Entropy")
+
+plt.tight_layout()
+plt.show()
