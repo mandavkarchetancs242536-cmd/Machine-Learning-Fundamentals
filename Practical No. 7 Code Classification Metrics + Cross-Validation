@@ -1,0 +1,338 @@
+Classification:- 
+
+import pandas as pd
+import numpy as np
+import matplotlib.pyplot as plt
+
+from sklearn.model_selection import train_test_split, cross_val_score, StratifiedKFold
+from sklearn.preprocessing import StandardScaler
+from sklearn.impute import SimpleImputer
+from sklearn.pipeline import Pipeline
+from sklearn.neighbors import KNeighborsClassifier
+
+from sklearn.metrics import (
+    accuracy_score,
+    precision_score,
+    recall_score,
+    f1_score,
+    roc_auc_score,
+    roc_curve
+)
+
+columns = [
+    "Pregnancies", "Glucose", "BloodPressure",
+    "SkinThickness", "Insulin", "BMI",
+    "DiabetesPedigreeFunction", "Age", "Outcome"
+]
+
+df = pd.read_csv("pima-indians-diabetes.csv", header=None, names=columns)
+
+print("First 5 Rows:")
+print(df.head())
+
+print("\nDataset Shape:", df.shape)
+
+zero_columns = [
+    "Glucose", "BloodPressure",
+    "SkinThickness", "Insulin", "BMI"
+]
+
+df[zero_columns] = df[zero_columns].replace(0, np.nan)
+
+print("\nMissing Values:")
+print(df.isnull().sum())
+
+
+X = df.drop("Outcome", axis=1)
+y = df["Outcome"]
+
+X_train, X_test, y_train, y_test = train_test_split(
+    X, y,
+    test_size=0.2,
+    random_state=42,
+    stratify=y
+)
+
+model = Pipeline([
+    ("imputer", SimpleImputer(strategy="median")),
+    ("scaler", StandardScaler()),
+    ("knn", KNeighborsClassifier(n_neighbors=5))
+])
+
+model.fit(X_train, y_train)
+
+y_pred = model.predict(X_test)
+y_prob = model.predict_proba(X_test)[:, 1]
+
+accuracy = accuracy_score(y_test, y_pred)
+precision = precision_score(y_test, y_pred)
+recall = recall_score(y_test, y_pred)
+f1 = f1_score(y_test, y_pred)
+roc_auc = roc_auc_score(y_test, y_prob)
+
+print("\nClassification Metrics")
+print("--------------------------------")
+
+print("Accuracy :", round(accuracy, 4))
+print("Precision:", round(precision, 4))
+print("Recall   :", round(recall, 4))
+print("F1 Score :", round(f1, 4))
+print("ROC-AUC  :", round(roc_auc, 4))
+
+cv = StratifiedKFold(
+    n_splits=5,
+    shuffle=True,
+    random_state=42
+)
+
+cv_scores = cross_val_score(
+    model,
+    X,
+    y,
+    cv=cv,
+    scoring="accuracy"
+)
+
+print("\n5-Fold Cross Validation Scores")
+print("--------------------------------")
+
+for i, score in enumerate(cv_scores):
+    print(f"Fold {i+1}: {score:.4f}")
+
+print("Mean CV Accuracy:", round(cv_scores.mean(), 4))
+
+fpr, tpr, thresholds = roc_curve(y_test, y_prob)
+
+metrics = {
+    "Accuracy": accuracy,
+    "Precision": precision,
+    "Recall": recall,
+    "F1-Score": f1,
+    "ROC-AUC": roc_auc
+}
+
+plt.figure(figsize=(9, 5))
+plt.bar(metrics.keys(), metrics.values())
+
+plt.title("KNN Diabetes Classification Metrics")
+plt.xlabel("Evaluation Metrics")
+plt.ylabel("Score")
+plt.ylim(0, 1.1)
+plt.grid(axis="y", alpha=0.3)
+plt.tight_layout()
+plt.show()
+
+plt.figure(figsize=(7, 6))
+
+plt.plot(
+    fpr, tpr,
+    label=f"ROC-AUC = {roc_auc:.3f}",
+    linewidth=2
+)
+
+plt.plot(
+    [0, 1], [0, 1],
+    linestyle="--",
+    label="Random Classifier"
+)
+
+plt.title("ROC Curve - Diabetes Prediction")
+plt.xlabel("False Positive Rate")
+plt.ylabel("True Positive Rate")
+plt.legend()
+plt.grid(alpha=0.3)
+plt.tight_layout()
+plt.show()
+
+plt.figure(figsize=(8, 5))
+
+plt.plot(
+    range(1, 6),
+    cv_scores,
+    marker="o",
+    linewidth=2,
+    label="Fold Accuracy"
+)
+
+plt.axhline(
+    cv_scores.mean(),
+    linestyle="--",
+    label=f"Mean Accuracy = {cv_scores.mean():.3f}"
+)
+
+plt.xticks(range(1, 6))
+plt.ylim(0, 1.1)
+
+plt.title("5-Fold Cross Validation Performance")
+plt.xlabel("Cross Validation Fold")
+plt.ylabel("Accuracy")
+plt.legend()
+plt.grid(alpha=0.3)
+plt.tight_layout()
+plt.show()
+
+
+Regression:- 
+
+import pandas as pd
+import numpy as np
+import matplotlib.pyplot as plt
+
+from sklearn.model_selection import train_test_split, cross_val_score, KFold
+from sklearn.preprocessing import StandardScaler
+from sklearn.impute import SimpleImputer
+from sklearn.pipeline import Pipeline
+from sklearn.neighbors import KNeighborsRegressor
+
+from sklearn.metrics import (
+    mean_absolute_error,
+    mean_squared_error,
+    r2_score
+)
+
+df = pd.read_csv("breast-cancer.csv")
+
+print("First 5 Rows:")
+print(df.head())
+
+print("\nDataset Shape:", df.shape)
+
+df = df.drop(
+    columns=["id", "Unnamed: 32", "diagnosis"],
+    errors="ignore"
+)
+
+df = df.select_dtypes(include=[np.number])
+
+X = df.drop("area_mean", axis=1)
+y = df["area_mean"]
+
+print("\nFeatures:")
+print(X.head())
+
+print("\nTarget Variable: area_mean")
+
+X_train, X_test, y_train, y_test = train_test_split(
+    X, y,
+    test_size=0.2,
+    random_state=42
+)
+
+model = Pipeline([
+    ("imputer", SimpleImputer(strategy="median")),
+    ("scaler", StandardScaler()),
+    ("knn", KNeighborsRegressor(n_neighbors=5))
+])
+
+model.fit(X_train, y_train)
+
+y_pred = model.predict(X_test)
+
+mae = mean_absolute_error(y_test, y_pred)
+mse = mean_squared_error(y_test, y_pred)
+rmse = np.sqrt(mse)
+r2 = r2_score(y_test, y_pred)
+
+print("\nRegression Metrics")
+print("--------------------------------")
+
+print("MAE :", round(mae, 4))
+print("MSE :", round(mse, 4))
+print("RMSE:", round(rmse, 4))
+print("R2 Score:", round(r2, 4))
+
+cv = KFold(
+    n_splits=5,
+    shuffle=True,
+    random_state=42
+)
+
+cv_scores = cross_val_score(
+    model,
+    X,
+    y,
+    cv=cv,
+    scoring="neg_mean_squared_error"
+)
+
+cv_rmse = np.sqrt(-cv_scores)
+
+print("\n5-Fold Cross Validation RMSE Scores")
+print("--------------------------------")
+
+for i, score in enumerate(cv_rmse):
+    print(f"Fold {i+1}: {score:.4f}")
+
+print("Mean CV RMSE:", round(cv_rmse.mean(), 4))
+
+residuals = y_test - y_pred
+
+plt.figure(figsize=(8, 5))
+
+plt.scatter(
+    y_test, y_pred,
+    alpha=0.7
+)
+
+min_value = min(y_test.min(), y_pred.min())
+max_value = max(y_test.max(), y_pred.max())
+
+plt.plot(
+    [min_value, max_value],
+    [min_value, max_value],
+    linestyle="--",
+    label="Perfect Prediction"
+)
+
+plt.title("KNN Regression: Actual vs Predicted")
+plt.xlabel("Actual Area Mean")
+plt.ylabel("Predicted Area Mean")
+plt.legend()
+plt.grid(alpha=0.3)
+plt.tight_layout()
+plt.show()
+
+plt.figure(figsize=(8, 5))
+
+plt.scatter(
+    y_pred, residuals,
+    alpha=0.7
+)
+
+plt.axhline(
+    y=0,
+    linestyle="--"
+)
+
+plt.title("KNN Regression Residual Plot")
+plt.xlabel("Predicted Area Mean")
+plt.ylabel("Residuals")
+plt.grid(alpha=0.3)
+plt.tight_layout()
+plt.show()
+
+plt.figure(figsize=(8, 5))
+
+plt.plot(
+    range(1, 6),
+    cv_rmse,
+    marker="o",
+    linewidth=2,
+    label="Fold RMSE"
+)
+
+plt.axhline(
+    cv_rmse.mean(),
+    linestyle="--",
+    label=f"Mean RMSE = {cv_rmse.mean():.3f}"
+)
+
+plt.xticks(range(1, 6))
+
+plt.title("KNN Regression 5-Fold Cross Validation")
+plt.xlabel("Cross Validation Fold")
+plt.ylabel("RMSE")
+plt.legend()
+plt.grid(alpha=0.3)
+plt.tight_layout()
+plt.show()
