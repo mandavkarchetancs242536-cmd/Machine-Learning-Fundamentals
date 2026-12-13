@@ -1,0 +1,296 @@
+Classification:- 
+
+import pandas as pd
+import numpy as np
+import matplotlib.pyplot as plt
+
+from sklearn.model_selection import train_test_split, cross_val_score
+from sklearn.tree import DecisionTreeClassifier
+from sklearn.metrics import accuracy_score
+
+df = pd.read_csv("WineQT.csv")
+
+print("First 5 Rows:")
+print(df.head())
+
+print("\nDataset Shape:")
+print(df.shape)
+
+df = df.drop("Id", axis=1)
+
+X = df.drop("quality", axis=1)
+y = df["quality"]
+
+X_train, X_test, y_train, y_test = train_test_split(
+    X, y, test_size=0.2, random_state=42, stratify=y
+)
+
+underfit_model = DecisionTreeClassifier(
+    max_depth=1, random_state=42
+)
+underfit_model.fit(X_train, y_train)
+
+underfit_train = accuracy_score(
+    y_train, underfit_model.predict(X_train)
+)
+underfit_test = accuracy_score(
+    y_test, underfit_model.predict(X_test)
+)
+
+overfit_model = DecisionTreeClassifier(
+    max_depth=20, random_state=42
+)
+overfit_model.fit(X_train, y_train)
+
+overfit_train = accuracy_score(
+    y_train, overfit_model.predict(X_train)
+)
+overfit_test = accuracy_score(
+    y_test, overfit_model.predict(X_test)
+)
+
+depths = range(1, 21)
+cv_scores = []
+
+for depth in depths:
+    model = DecisionTreeClassifier(
+        max_depth=depth, random_state=42
+    )
+
+    scores = cross_val_score(
+        model, X_train, y_train, cv=5, scoring="accuracy"
+    )
+
+    cv_scores.append(scores.mean())
+
+best_depth = list(depths)[np.argmax(cv_scores)]
+
+optimal_model = DecisionTreeClassifier(
+    max_depth=best_depth, random_state=42
+)
+optimal_model.fit(X_train, y_train)
+
+optimal_train = accuracy_score(
+    y_train, optimal_model.predict(X_train)
+)
+optimal_test = accuracy_score(
+    y_test, optimal_model.predict(X_test)
+)
+
+print("\nClassification Results:")
+
+print("\nUnderfitting Model:")
+print("Training Accuracy:", underfit_train)
+print("Testing Accuracy:", underfit_test)
+
+print("\nOverfitting Model:")
+print("Training Accuracy:", overfit_train)
+print("Testing Accuracy:", overfit_test)
+
+print("\nOptimal Model:")
+print("Best Tree Depth:", best_depth)
+print("Training Accuracy:", optimal_train)
+print("Testing Accuracy:", optimal_test)
+
+models = ["Underfitting", "Overfitting", "Optimal"]
+
+train_scores = [
+    underfit_train, overfit_train, optimal_train
+]
+test_scores = [
+    underfit_test, overfit_test, optimal_test
+]
+
+x = np.arange(len(models))
+width = 0.35
+
+plt.figure(figsize=(9, 5))
+plt.bar(x - width/2, train_scores, width, label="Training Accuracy")
+plt.bar(x + width/2, test_scores, width, label="Testing Accuracy")
+
+plt.xticks(x, models)
+plt.ylabel("Accuracy")
+plt.title("Decision Tree Classification Model Comparison")
+plt.legend()
+plt.tight_layout()
+plt.show()
+
+plt.figure(figsize=(9, 5))
+plt.plot(list(depths), cv_scores, marker="o")
+
+plt.xlabel("Maximum Tree Depth")
+plt.ylabel("Cross Validation Accuracy")
+plt.title("Cross Validation for Optimal Tree Depth")
+plt.xticks(list(depths))
+plt.grid(True)
+plt.tight_layout()
+plt.show()
+
+
+Regression:- 
+
+import pandas as pd
+import numpy as np
+import matplotlib.pyplot as plt
+
+from sklearn.model_selection import train_test_split, cross_val_score
+from sklearn.tree import DecisionTreeRegressor
+from sklearn.compose import ColumnTransformer
+from sklearn.pipeline import Pipeline
+from sklearn.impute import SimpleImputer
+from sklearn.preprocessing import OneHotEncoder
+from sklearn.metrics import r2_score
+
+df = pd.read_csv("housing.csv")
+
+print("First 5 Rows:")
+print(df.head())
+
+print("\nDataset Shape:")
+print(df.shape)
+
+X = df.drop("median_house_value", axis=1)
+y = df["median_house_value"]
+
+numerical_features = X.select_dtypes(
+    include=["int64", "float64"]
+).columns
+
+categorical_features = X.select_dtypes(
+    include=["object"]
+).columns
+
+numerical_transformer = Pipeline(steps=[
+    ("imputer", SimpleImputer(strategy="median"))
+])
+
+categorical_transformer = Pipeline(steps=[
+    ("imputer", SimpleImputer(strategy="most_frequent")),
+    ("encoder", OneHotEncoder(handle_unknown="ignore"))
+])
+
+preprocessor = ColumnTransformer(transformers=[
+    ("num", numerical_transformer, numerical_features),
+    ("cat", categorical_transformer, categorical_features)
+])
+
+X_train, X_test, y_train, y_test = train_test_split(
+    X, y, test_size=0.2, random_state=42
+)
+
+underfit_model = Pipeline(steps=[
+    ("preprocessor", preprocessor),
+    ("model", DecisionTreeRegressor(
+        max_depth=1, random_state=42
+    ))
+])
+
+underfit_model.fit(X_train, y_train)
+
+underfit_train = r2_score(
+    y_train, underfit_model.predict(X_train)
+)
+underfit_test = r2_score(
+    y_test, underfit_model.predict(X_test)
+)
+
+overfit_model = Pipeline(steps=[
+    ("preprocessor", preprocessor),
+    ("model", DecisionTreeRegressor(
+        max_depth=20, random_state=42
+    ))
+])
+
+overfit_model.fit(X_train, y_train)
+
+overfit_train = r2_score(
+    y_train, overfit_model.predict(X_train)
+)
+overfit_test = r2_score(
+    y_test, overfit_model.predict(X_test)
+)
+
+depths = range(1, 16)
+cv_scores = []
+
+for depth in depths:
+    model = Pipeline(steps=[
+        ("preprocessor", preprocessor),
+        ("model", DecisionTreeRegressor(
+            max_depth=depth, random_state=42
+        ))
+    ])
+
+    scores = cross_val_score(
+        model, X_train, y_train,
+        cv=5, scoring="r2", n_jobs=-1
+    )
+
+    cv_scores.append(scores.mean())
+
+best_depth = list(depths)[np.argmax(cv_scores)]
+
+optimal_model = Pipeline(steps=[
+    ("preprocessor", preprocessor),
+    ("model", DecisionTreeRegressor(
+        max_depth=best_depth, random_state=42
+    ))
+])
+
+optimal_model.fit(X_train, y_train)
+
+optimal_train = r2_score(
+    y_train, optimal_model.predict(X_train)
+)
+optimal_test = r2_score(
+    y_test, optimal_model.predict(X_test)
+)
+
+print("\nRegression Results:")
+
+print("\nUnderfitting Model:")
+print("Training R2 Score:", underfit_train)
+print("Testing R2 Score:", underfit_test)
+
+print("\nOverfitting Model:")
+print("Training R2 Score:", overfit_train)
+print("Testing R2 Score:", overfit_test)
+
+print("\nOptimal Model:")
+print("Best Tree Depth:", best_depth)
+print("Training R2 Score:", optimal_train)
+print("Testing R2 Score:", optimal_test)
+
+models = ["Underfitting", "Overfitting", "Optimal"]
+
+train_scores = [
+    underfit_train, overfit_train, optimal_train
+]
+test_scores = [
+    underfit_test, overfit_test, optimal_test
+]
+
+x = np.arange(len(models))
+width = 0.35
+
+plt.figure(figsize=(9, 5))
+plt.bar(x - width/2, train_scores, width, label="Training R2")
+plt.bar(x + width/2, test_scores, width, label="Testing R2")
+
+plt.xticks(x, models)
+plt.ylabel("R2 Score")
+plt.title("Decision Tree Regression Model Comparison")
+plt.legend()
+plt.tight_layout()
+plt.show()
+
+plt.figure(figsize=(9, 5))
+plt.plot(list(depths), cv_scores, marker="s")
+
+plt.xlabel("Maximum Tree Depth")
+plt.ylabel("Cross Validation R2 Score")
+plt.title("Cross Validation for Optimal Tree Depth")
+plt.xticks(list(depths))
+plt.grid(True)
+plt.tight_layout()
+plt.show()
