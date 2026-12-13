@@ -1,0 +1,335 @@
+Classification:- 
+
+import pandas as pd
+import numpy as np
+import matplotlib.pyplot as plt
+
+from sklearn.model_selection import train_test_split, cross_val_score
+from sklearn.preprocessing import StandardScaler
+from sklearn.pipeline import Pipeline
+from sklearn.neighbors import KNeighborsClassifier
+from sklearn.metrics import accuracy_score
+
+df = pd.read_csv("Fish.csv")
+
+print("First 5 Rows:")
+print(df.head())
+
+print("\nDataset Shape:")
+print(df.shape)
+
+X = df.drop("Species", axis=1)
+y = df["Species"]
+
+X_train, X_test, y_train, y_test = train_test_split(
+    X, y, test_size=0.2, random_state=42, stratify=y
+)
+
+model_k1 = Pipeline([
+    ("scaler", StandardScaler()),
+    ("knn", KNeighborsClassifier(n_neighbors=1))
+])
+
+model_k1.fit(X_train, y_train)
+
+k1_train = accuracy_score(y_train, model_k1.predict(X_train))
+k1_test = accuracy_score(y_test, model_k1.predict(X_test))
+
+model_k30 = Pipeline([
+    ("scaler", StandardScaler()),
+    ("knn", KNeighborsClassifier(n_neighbors=30))
+])
+
+model_k30.fit(X_train, y_train)
+
+k30_train = accuracy_score(y_train, model_k30.predict(X_train))
+k30_test = accuracy_score(y_test, model_k30.predict(X_test))
+
+k_values = range(1, 31)
+cv_scores = []
+
+for k in k_values:
+
+    model = Pipeline([
+        ("scaler", StandardScaler()),
+        ("knn", KNeighborsClassifier(n_neighbors=k))
+    ])
+
+    scores = cross_val_score(
+        model, X_train, y_train,
+        cv=5, scoring="accuracy"
+    )
+
+    cv_scores.append(scores.mean())
+
+best_k = list(k_values)[np.argmax(cv_scores)]
+
+optimal_model = Pipeline([
+    ("scaler", StandardScaler()),
+    ("knn", KNeighborsClassifier(n_neighbors=best_k))
+])
+
+optimal_model.fit(X_train, y_train)
+
+optimal_train = accuracy_score(
+    y_train, optimal_model.predict(X_train)
+)
+
+optimal_test = accuracy_score(
+    y_test, optimal_model.predict(X_test)
+)
+
+print("\nKNN Classification Results")
+
+print("\nK = 1 (High Variance)")
+print("Training Accuracy:", k1_train)
+print("Testing Accuracy:", k1_test)
+
+print("\nK = 30 (Higher Bias)")
+print("Training Accuracy:", k30_train)
+print("Testing Accuracy:", k30_test)
+
+print("\nOptimal KNN Model")
+print("Best K:", best_k)
+print("Training Accuracy:", optimal_train)
+print("Testing Accuracy:", optimal_test)
+
+models = ["K = 1", "K = 30", "Optimal K"]
+
+train_scores = [k1_train, k30_train, optimal_train]
+test_scores = [k1_test, k30_test, optimal_test]
+
+plt.figure(figsize=(8, 5))
+
+plt.plot(models, train_scores, marker="o",
+         label="Training Accuracy")
+
+plt.plot(models, test_scores, marker="s",
+         label="Testing Accuracy")
+
+plt.xlabel("KNN Models")
+plt.ylabel("Accuracy")
+plt.title("KNN Classification Performance")
+plt.legend()
+plt.grid(True)
+plt.tight_layout()
+plt.show()
+
+plt.figure(figsize=(9, 5))
+
+plt.plot(list(k_values), cv_scores, marker="o")
+
+plt.axvline(best_k, linestyle="--",
+            label=f"Best K = {best_k}")
+
+plt.xlabel("Number of Neighbors (K)")
+plt.ylabel("Cross Validation Accuracy")
+plt.title("Cross Validation for Optimal K")
+plt.xticks(list(k_values))
+plt.legend()
+plt.grid(True)
+plt.tight_layout()
+plt.show()
+
+predictions = optimal_model.predict(X_test)
+
+actual_counts = y_test.value_counts().sort_index()
+predicted_counts = pd.Series(predictions).value_counts().sort_index()
+
+species = sorted(y.unique())
+
+actual_values = actual_counts.reindex(species, fill_value=0)
+predicted_values = predicted_counts.reindex(species, fill_value=0)
+
+x = np.arange(len(species))
+width = 0.35
+
+plt.figure(figsize=(10, 5))
+
+plt.bar(x - width/2, actual_values, width, label="Actual")
+plt.bar(x + width/2, predicted_values, width, label="Predicted")
+
+plt.xticks(x, species, rotation=30)
+plt.xlabel("Fish Species")
+plt.ylabel("Number of Fish")
+plt.title("Actual vs Predicted Fish Species")
+plt.legend()
+plt.tight_layout()
+plt.show()
+
+
+Regression:- 
+
+import pandas as pd
+import numpy as np
+import matplotlib.pyplot as plt
+
+from sklearn.model_selection import train_test_split, cross_val_score
+from sklearn.preprocessing import StandardScaler, OneHotEncoder
+from sklearn.compose import ColumnTransformer
+from sklearn.pipeline import Pipeline
+from sklearn.neighbors import KNeighborsRegressor
+from sklearn.metrics import r2_score
+
+df = pd.read_csv("Fish.csv")
+
+print("First 5 Rows:")
+print(df.head())
+
+print("\nDataset Shape:")
+print(df.shape)
+
+X = df.drop("Weight", axis=1)
+y = df["Weight"]
+
+numerical_features = X.select_dtypes(
+    include=["int64", "float64"]
+).columns
+
+categorical_features = X.select_dtypes(
+    include=["object"]
+).columns
+
+numerical_transformer = Pipeline([
+    ("scaler", StandardScaler())
+])
+
+categorical_transformer = Pipeline([
+    ("encoder", OneHotEncoder(handle_unknown="ignore"))
+])
+
+preprocessor = ColumnTransformer([
+    ("num", numerical_transformer, numerical_features),
+    ("cat", categorical_transformer, categorical_features)
+])
+
+X_train, X_test, y_train, y_test = train_test_split(
+    X, y, test_size=0.2, random_state=42
+)
+
+model_k1 = Pipeline([
+    ("preprocessor", preprocessor),
+    ("knn", KNeighborsRegressor(n_neighbors=1))
+])
+
+model_k1.fit(X_train, y_train)
+
+k1_train = r2_score(y_train, model_k1.predict(X_train))
+k1_test = r2_score(y_test, model_k1.predict(X_test))
+
+model_k30 = Pipeline([
+    ("preprocessor", preprocessor),
+    ("knn", KNeighborsRegressor(n_neighbors=30))
+])
+
+model_k30.fit(X_train, y_train)
+
+k30_train = r2_score(y_train, model_k30.predict(X_train))
+k30_test = r2_score(y_test, model_k30.predict(X_test))
+
+k_values = range(1, 31)
+cv_scores = []
+
+for k in k_values:
+
+    model = Pipeline([
+        ("preprocessor", preprocessor),
+        ("knn", KNeighborsRegressor(n_neighbors=k))
+    ])
+
+    scores = cross_val_score(
+        model, X_train, y_train,
+        cv=5, scoring="r2"
+    )
+
+    cv_scores.append(scores.mean())
+
+best_k = list(k_values)[np.argmax(cv_scores)]
+
+optimal_model = Pipeline([
+    ("preprocessor", preprocessor),
+    ("knn", KNeighborsRegressor(n_neighbors=best_k))
+])
+
+optimal_model.fit(X_train, y_train)
+
+optimal_train = r2_score(
+    y_train, optimal_model.predict(X_train)
+)
+
+optimal_test = r2_score(
+    y_test, optimal_model.predict(X_test)
+)
+
+print("\nKNN Regression Results")
+
+print("\nK = 1 (High Variance)")
+print("Training R2 Score:", k1_train)
+print("Testing R2 Score:", k1_test)
+
+print("\nK = 30 (Higher Bias)")
+print("Training R2 Score:", k30_train)
+print("Testing R2 Score:", k30_test)
+
+print("\nOptimal KNN Model")
+print("Best K:", best_k)
+print("Training R2 Score:", optimal_train)
+print("Testing R2 Score:", optimal_test)
+
+models = ["K = 1", "K = 30", "Optimal K"]
+
+train_scores = [k1_train, k30_train, optimal_train]
+test_scores = [k1_test, k30_test, optimal_test]
+
+plt.figure(figsize=(8, 5))
+
+plt.plot(models, train_scores, marker="o",
+         label="Training R2 Score")
+
+plt.plot(models, test_scores, marker="s",
+         label="Testing R2 Score")
+
+plt.xlabel("KNN Models")
+plt.ylabel("R2 Score")
+plt.title("KNN Regression Performance")
+plt.legend()
+plt.grid(True)
+plt.tight_layout()
+plt.show()
+
+plt.figure(figsize=(9, 5))
+
+plt.plot(list(k_values), cv_scores, marker="o")
+
+plt.axvline(best_k, linestyle="--",
+            label=f"Best K = {best_k}")
+
+plt.xlabel("Number of Neighbors (K)")
+plt.ylabel("Cross Validation R2 Score")
+plt.title("Cross Validation for Optimal K")
+plt.xticks(list(k_values))
+plt.legend()
+plt.grid(True)
+plt.tight_layout()
+plt.show()
+
+y_pred = optimal_model.predict(X_test)
+
+plt.figure(figsize=(8, 5))
+
+plt.scatter(y_test, y_pred, alpha=0.7)
+
+minimum = min(y_test.min(), y_pred.min())
+maximum = max(y_test.max(), y_pred.max())
+
+plt.plot(
+    [minimum, maximum],
+    [minimum, maximum],
+    linestyle="--"
+)
+
+plt.xlabel("Actual Fish Weight (grams)")
+plt.ylabel("Predicted Fish Weight (grams)")
+plt.title("Actual vs Predicted Fish Weight")
+plt.tight_layout()
+plt.show()
