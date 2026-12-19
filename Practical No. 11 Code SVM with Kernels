@@ -1,0 +1,375 @@
+import pandas as pd
+import numpy as np
+import matplotlib.pyplot as plt
+import tkinter as tk
+from tkinter import messagebox
+from matplotlib.backends.backend_tkagg import FigureCanvasTkAgg
+
+from sklearn.model_selection import train_test_split
+from sklearn.preprocessing import StandardScaler, LabelEncoder
+from sklearn.svm import SVC
+from sklearn.metrics import accuracy_score
+from sklearn.metrics.pairwise import pairwise_kernels
+
+df = pd.read_csv("Raisin_Dataset.csv")
+
+df.columns = df.columns.str.strip()
+
+print("First 5 Rows:")
+print(df.head())
+
+print("\nDataset Shape:")
+print(df.shape)
+
+X = df.drop("Class", axis=1)
+y = df["Class"]
+
+encoder = LabelEncoder()
+y = encoder.fit_transform(y)
+
+X_train, X_test, y_train, y_test = train_test_split(
+    X,
+    y,
+    test_size=0.2,
+    random_state=42,
+    stratify=y
+)
+
+
+scaler = StandardScaler()
+
+X_train = scaler.fit_transform(X_train)
+X_test = scaler.transform(X_test)
+
+kernel_names = ["RBF", "Polynomial"]
+
+models = {}
+accuracies = {}
+support_vectors = {}
+margins = {}
+
+for kernel in kernel_names:
+
+    if kernel == "RBF":
+
+        model = SVC(
+            kernel='rbf',
+            C=1,
+            gamma='scale'
+        )
+
+    else:
+
+        model = SVC(
+            kernel='poly',
+            C=1,
+            degree=3,
+            gamma='scale'
+        )
+
+    model.fit(X_train, y_train)
+
+    y_pred = model.predict(X_test)
+
+    acc = accuracy_score(y_test, y_pred) * 100
+
+    models[kernel] = model
+    accuracies[kernel] = acc
+    support_vectors[kernel] = len(model.support_vectors_)
+
+    sv = model.support_vectors_
+    beta = model.dual_coef_[0]
+
+    if kernel == "RBF":
+
+        K = pairwise_kernels(
+            sv,
+            sv,
+            metric='rbf',
+            gamma=model._gamma
+        )
+
+    else:
+
+        K = pairwise_kernels(
+            sv,
+            sv,
+            metric='poly',
+            gamma=model._gamma,
+            degree=model.degree,
+            coef0=model.coef0
+        )
+
+    norm_squared = np.dot(beta, np.dot(K, beta))
+
+    margin = 2 / np.sqrt(max(norm_squared, 1e-12))
+
+    margins[kernel] = margin
+
+    print("\nKernel:", kernel)
+    print("Accuracy:", round(acc, 2), "%")
+    print("Support Vectors:", support_vectors[kernel])
+    print("Margin Width:", round(margin, 4))
+
+
+def show_results():
+
+    result = ""
+
+    for kernel in kernel_names:
+
+        result += (
+            f"Kernel: {kernel}\n"
+            f"Accuracy: {accuracies[kernel]:.2f}%\n"
+            f"Support Vectors: {support_vectors[kernel]}\n"
+            f"Margin Width: {margins[kernel]:.4f}\n\n"
+        )
+
+    messagebox.showinfo(
+        "SVM Kernel Results",
+        result
+    )
+
+def show_comparison():
+
+    fig, axes = plt.subplots(
+        1,
+        2,
+        figsize=(10, 4)
+    )
+
+    names = kernel_names
+
+    acc_values = [
+        accuracies[k] for k in names
+    ]
+
+    bars1 = axes[0].bar(
+        names,
+        acc_values,
+        width=0.5
+    )
+
+    axes[0].bar_label(
+        bars1,
+        fmt='%.2f%%',
+        padding=3
+    )
+
+    axes[0].set_title("Kernel Accuracy Comparison")
+    axes[0].set_ylabel("Accuracy (%)")
+    axes[0].grid(axis='y', alpha=0.3)
+
+    margin_values = [
+        margins[k] for k in names
+    ]
+
+    bars2 = axes[1].bar(
+        names,
+        margin_values,
+        width=0.5
+    )
+
+    axes[1].bar_label(
+        bars2,
+        fmt='%.4f',
+        padding=3
+    )
+
+    axes[1].set_title("Kernel Margin Width Comparison")
+    axes[1].set_ylabel("Margin Width")
+    axes[1].grid(axis='y', alpha=0.3)
+
+    fig.tight_layout()
+
+    graph_window = tk.Toplevel(root)
+    graph_window.title("Kernel Performance Comparison")
+
+    canvas = FigureCanvasTkAgg(
+        fig,
+        master=graph_window
+    )
+
+    canvas.draw()
+
+    canvas.get_tk_widget().pack(
+        fill=tk.BOTH,
+        expand=True
+    )
+
+    plt.close(fig)
+
+def show_support_vectors():
+
+    kernel = kernel_var.get()
+
+    model = models[kernel]
+
+    X_visual = X_train[:, :2]
+
+    fig, ax = plt.subplots(figsize=(7, 5))
+
+    ax.scatter(
+        X_visual[:, 0],
+        X_visual[:, 1],
+        c=y_train,
+        cmap='plasma',
+        alpha=0.5,
+        label="Training Data"
+    )
+
+    sv = X_visual[model.support_]
+
+    ax.scatter(
+        sv[:, 0],
+        sv[:, 1],
+        s=110,
+        facecolors='none',
+        edgecolors='red',
+        linewidths=2,
+        label="Support Vectors"
+    )
+
+    ax.set_xlabel("Area (Scaled)")
+    ax.set_ylabel("Major Axis Length (Scaled)")
+    ax.set_title(f"{kernel} Kernel - Support Vectors")
+
+    ax.legend()
+    ax.grid(alpha=0.2)
+
+    fig.tight_layout()
+
+    graph_window = tk.Toplevel(root)
+    graph_window.title("Support Vector Visualization")
+
+    canvas = FigureCanvasTkAgg(
+        fig,
+        master=graph_window
+    )
+
+    canvas.draw()
+
+    canvas.get_tk_widget().pack(
+        fill=tk.BOTH,
+        expand=True
+    )
+
+    plt.close(fig)
+
+root = tk.Tk()
+
+root.title("SVM Kernel Classifier")
+root.geometry("600x480")
+root.configure(bg="#30204F")
+
+title = tk.Label(
+    root,
+    text="SVM KERNEL CLASSIFIER",
+    font=("Arial", 19, "bold"),
+    fg="white",
+    bg="#30204F"
+)
+
+title.pack(pady=20)
+
+
+subtitle = tk.Label(
+    root,
+    text="RBF and Polynomial Kernel Analysis",
+    font=("Arial", 11),
+    fg="#D9C9F2",
+    bg="#30204F"
+)
+
+subtitle.pack(pady=5)
+
+main_frame = tk.Frame(
+    root,
+    bg="#503A78",
+    padx=25,
+    pady=20
+)
+
+main_frame.pack(
+    padx=30,
+    pady=20,
+    fill="both",
+    expand=True
+)
+
+
+label = tk.Label(
+    main_frame,
+    text="Select SVM Kernel:",
+    font=("Arial", 12, "bold"),
+    fg="white",
+    bg="#503A78"
+)
+
+label.pack(pady=8)
+
+kernel_var = tk.StringVar(value="RBF")
+
+dropdown = tk.OptionMenu(
+    main_frame,
+    kernel_var,
+    "RBF",
+    "Polynomial"
+)
+
+dropdown.config(
+    font=("Arial", 11),
+    bg="#E8DDF7",
+    width=15
+)
+
+dropdown.pack(pady=8)
+
+def create_button(text, command):
+
+    btn = tk.Button(
+        main_frame,
+        text=text,
+        command=command,
+        font=("Arial", 11, "bold"),
+        bg="#E8DDF7",
+        fg="#30204F",
+        activebackground="#CDB7EA",
+        width=30,
+        pady=7,
+        cursor="hand2"
+    )
+
+    btn.pack(pady=7)
+
+create_button(
+    "View Kernel Results",
+    show_results
+)
+
+create_button(
+    "Compare Kernels Graph",
+    show_comparison
+)
+
+create_button(
+    "Visualize Support Vectors",
+    show_support_vectors
+)
+
+create_button(
+    "Exit Application",
+    root.destroy
+)
+
+footer = tk.Label(
+    root,
+    text="Machine Learning | Support Vector Machine",
+    font=("Arial", 9),
+    fg="#D9C9F2",
+    bg="#30204F"
+)
+
+footer.pack(pady=8)
+
+root.mainloop()
