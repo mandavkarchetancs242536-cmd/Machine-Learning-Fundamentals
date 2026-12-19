@@ -1,0 +1,625 @@
+import os
+import pandas as pd
+import numpy as np
+import tkinter as tk
+from tkinter import messagebox
+
+import matplotlib.pyplot as plt
+from matplotlib.backends.backend_tkagg import FigureCanvasTkAgg
+
+from sklearn.model_selection import train_test_split, GridSearchCV, StratifiedKFold
+from sklearn.preprocessing import StandardScaler
+from sklearn.pipeline import Pipeline
+from sklearn.svm import SVC
+from sklearn.decomposition import PCA
+from sklearn.metrics import accuracy_score, confusion_matrix, classification_report
+
+
+X_train = None
+X_test = None
+y_train = None
+y_test = None
+
+rbf_model = None
+poly_model = None
+
+rbf_grid = None
+poly_grid = None
+
+X_train_pca = None
+support_vector_indices = None
+
+dataset_loaded = False
+analysis_done = False
+
+
+def load_dataset():
+
+    global X_train, X_test, y_train, y_test
+    global dataset_loaded
+
+    try:
+
+        folder = os.path.dirname(os.path.abspath(__file__))
+        file_path = os.path.join(folder, "heart.csv")
+
+        df = pd.read_csv(file_path)
+        df.columns = df.columns.str.strip()
+
+        if "target" not in df.columns:
+            raise ValueError("Target column 'target' not found.")
+
+        X = df.drop("target", axis=1)
+        y = df["target"]
+
+        X = X.apply(pd.to_numeric, errors="coerce")
+        y = pd.to_numeric(y, errors="coerce")
+
+        data = pd.concat(
+            [X, y.rename("target")],
+            axis=1
+        )
+
+        data.replace([np.inf, -np.inf], np.nan, inplace=True)
+        data.dropna(inplace=True)
+
+        X = data.drop("target", axis=1)
+        y = data["target"].astype(int)
+
+        if y.nunique() != 2:
+            raise ValueError("Target must contain two classes.")
+
+        if y.value_counts().min() < 5:
+            raise ValueError("Each class must contain at least 5 records.")
+
+        X_train, X_test, y_train, y_test = train_test_split(
+            X,
+            y,
+            test_size=0.2,
+            random_state=42,
+            stratify=y
+        )
+
+        dataset_loaded = True
+
+        info_label.config(
+            text="Records: {}     Features: {}".format(
+                len(data), X.shape[1]
+            )
+        )
+
+        status_label.config(
+            text="Heart Dataset Loaded Successfully!",
+            fg="#00E5A8"
+        )
+
+        return True
+
+    except Exception as e:
+
+        dataset_loaded = False
+
+        status_label.config(
+            text="Dataset Loading Failed",
+            fg="#FF7777"
+        )
+
+        messagebox.showerror(
+            "Dataset Error",
+            "Could not load heart.csv.\n\n"
+            "Keep heart.csv in the same folder as this Python file.\n\n"
+            + str(e)
+        )
+
+        return False
+
+
+def run_analysis():
+
+    global rbf_model, poly_model
+    global rbf_grid, poly_grid
+    global X_train_pca, support_vector_indices
+    global analysis_done
+
+    if not dataset_loaded:
+        messagebox.showwarning(
+            "Warning",
+            "Dataset is not loaded."
+        )
+        return
+
+    try:
+
+        status_label.config(
+            text="Training SVM Models... Please Wait",
+            fg="#FFD166"
+        )
+
+        root.update_idletasks()
+
+        analysis_done = False
+
+        parameters = {
+            "svm__C": [0.1, 1, 10, 100],
+            "svm__gamma": [0.001, 0.01, 0.1, 1]
+        }
+
+        cv = StratifiedKFold(
+            n_splits=5,
+            shuffle=True,
+            random_state=42
+        )
+
+        rbf_pipeline = Pipeline([
+            ("scaler", StandardScaler()),
+            ("svm", SVC(kernel="rbf"))
+        ])
+
+        rbf_grid = GridSearchCV(
+            rbf_pipeline,
+            parameters,
+            cv=cv,
+            scoring="accuracy",
+            n_jobs=1
+        )
+
+        rbf_grid.fit(X_train, y_train)
+        rbf_model = rbf_grid.best_estimator_
+
+        poly_pipeline = Pipeline([
+            ("scaler", StandardScaler()),
+            ("svm", SVC(kernel="poly", degree=3))
+        ])
+
+        poly_grid = GridSearchCV(
+            poly_pipeline,
+            parameters,
+            cv=cv,
+            scoring="accuracy",
+            n_jobs=1
+        )
+
+        poly_grid.fit(X_train, y_train)
+        poly_model = poly_grid.best_estimator_
+
+        rbf_pred = rbf_model.predict(X_test)
+        poly_pred = poly_model.predict(X_test)
+
+        rbf_accuracy = accuracy_score(y_test, rbf_pred)
+        poly_accuracy = accuracy_score(y_test, poly_pred)
+
+        scaler = rbf_model.named_steps["scaler"]
+        svm = rbf_model.named_steps["svm"]
+
+        X_scaled = scaler.transform(X_train)
+
+        support_vector_indices = svm.support_
+
+        pca = PCA(n_components=2)
+        X_train_pca = pca.fit_transform(X_scaled)
+
+        result_box.delete("1.0", tk.END)
+
+        result_box.insert(
+            tk.END,
+            "HEART DISEASE SVM ANALYSIS\n"
+            "====================================\n\n"
+        )
+
+        result_box.insert(
+            tk.END,
+            "RBF KERNEL RESULTS\n"
+            "------------------\n"
+        )
+
+        result_box.insert(
+            tk.END,
+            "Best C Value: {}\n".format(
+                rbf_grid.best_params_["svm__C"]
+            )
+        )
+
+        result_box.insert(
+            tk.END,
+            "Best Gamma Value: {}\n".format(
+                rbf_grid.best_params_["svm__gamma"]
+            )
+        )
+
+        result_box.insert(
+            tk.END,
+            "CV Accuracy: {:.2f}%\n".format(
+                rbf_grid.best_score_ * 100
+            )
+        )
+
+        result_box.insert(
+            tk.END,
+            "Test Accuracy: {:.2f}%\n\n".format(
+                rbf_accuracy * 100
+            )
+        )
+
+        result_box.insert(
+            tk.END,
+            "POLYNOMIAL KERNEL RESULTS\n"
+            "-------------------------\n"
+        )
+
+        result_box.insert(
+            tk.END,
+            "Best C Value: {}\n".format(
+                poly_grid.best_params_["svm__C"]
+            )
+        )
+
+        result_box.insert(
+            tk.END,
+            "Best Gamma Value: {}\n".format(
+                poly_grid.best_params_["svm__gamma"]
+            )
+        )
+
+        result_box.insert(
+            tk.END,
+            "CV Accuracy: {:.2f}%\n".format(
+                poly_grid.best_score_ * 100
+            )
+        )
+
+        result_box.insert(
+            tk.END,
+            "Test Accuracy: {:.2f}%\n\n".format(
+                poly_accuracy * 100
+            )
+        )
+
+        result_box.insert(
+            tk.END,
+            "RBF SUPPORT VECTORS: {}\n".format(
+                len(svm.support_)
+            )
+        )
+
+        result_box.insert(
+            tk.END,
+            "POLYNOMIAL SUPPORT VECTORS: {}\n\n".format(
+                len(poly_model.named_steps["svm"].support_)
+            )
+        )
+
+        result_box.insert(
+            tk.END,
+            "RBF CLASSIFICATION REPORT\n"
+            "-------------------------\n"
+        )
+
+        result_box.insert(
+            tk.END,
+            classification_report(
+                y_test,
+                rbf_pred,
+                zero_division=0
+            )
+        )
+
+        analysis_done = True
+
+        status_label.config(
+            text="SVM Analysis Completed Successfully!",
+            fg="#00E5A8"
+        )
+
+    except Exception as e:
+
+        status_label.config(
+            text="Analysis Failed",
+            fg="#FF7777"
+        )
+
+        messagebox.showerror(
+            "SVM Error",
+            str(e)
+        )
+
+
+def show_confusion_matrices():
+
+    if not analysis_done:
+        messagebox.showwarning(
+            "Warning",
+            "Run SVM Analysis First."
+        )
+        return
+
+    rbf_pred = rbf_model.predict(X_test)
+    poly_pred = poly_model.predict(X_test)
+
+    cm_rbf = confusion_matrix(
+        y_test,
+        rbf_pred,
+        labels=[0, 1]
+    )
+
+    cm_poly = confusion_matrix(
+        y_test,
+        poly_pred,
+        labels=[0, 1]
+    )
+
+    window = tk.Toplevel(root)
+    window.title("SVM Confusion Matrix Comparison")
+    window.geometry("1100x600")
+    window.configure(bg="#E8E8E8")
+
+    fig, axes = plt.subplots(
+        1,
+        2,
+        figsize=(11, 5)
+    )
+
+    axes[0].imshow(
+        cm_rbf,
+        cmap="Oranges"
+    )
+
+    axes[0].set_title("RBF Kernel")
+    axes[0].set_xlabel("Predicted Class")
+    axes[0].set_ylabel("Actual Class")
+    axes[0].set_xticks([0, 1])
+    axes[0].set_yticks([0, 1])
+
+    for i in range(2):
+        for j in range(2):
+            axes[0].text(
+                j,
+                i,
+                str(cm_rbf[i, j]),
+                ha="center",
+                va="center",
+                fontsize=13
+            )
+
+    axes[1].imshow(
+        cm_poly,
+        cmap="Oranges"
+    )
+
+    axes[1].set_title("Polynomial Kernel")
+    axes[1].set_xlabel("Predicted Class")
+    axes[1].set_ylabel("Actual Class")
+    axes[1].set_xticks([0, 1])
+    axes[1].set_yticks([0, 1])
+
+    for i in range(2):
+        for j in range(2):
+            axes[1].text(
+                j,
+                i,
+                str(cm_poly[i, j]),
+                ha="center",
+                va="center",
+                fontsize=13
+            )
+
+    fig.suptitle(
+        "SVM Kernel Performance Comparison",
+        fontsize=15,
+        fontweight="bold"
+    )
+
+    fig.tight_layout()
+
+    canvas = FigureCanvasTkAgg(
+        fig,
+        master=window
+    )
+
+    canvas.draw()
+
+    canvas.get_tk_widget().pack(
+        fill=tk.BOTH,
+        expand=True
+    )
+
+    plt.close(fig)
+
+
+def show_support_vectors():
+
+    if not analysis_done:
+        messagebox.showwarning(
+            "Warning",
+            "Run SVM Analysis First."
+        )
+        return
+
+    window = tk.Toplevel(root)
+    window.title("RBF Support Vector Distribution")
+    window.geometry("1000x600")
+    window.configure(bg="#E8E8E8")
+
+    fig, ax = plt.subplots(figsize=(9, 5))
+
+    class_0 = y_train.values == 0
+
+    ax.scatter(
+        X_train_pca[class_0, 0],
+        X_train_pca[class_0, 1],
+        color="#2471A3",
+        label="No Heart Disease",
+        alpha=0.65,
+        s=35
+    )
+
+    class_1 = y_train.values == 1
+
+    ax.scatter(
+        X_train_pca[class_1, 0],
+        X_train_pca[class_1, 1],
+        color="#E67E22",
+        label="Heart Disease",
+        alpha=0.65,
+        s=35
+    )
+
+    ax.scatter(
+        X_train_pca[support_vector_indices, 0],
+        X_train_pca[support_vector_indices, 1],
+        facecolors="none",
+        edgecolors="black",
+        marker="o",
+        s=90,
+        linewidths=1.2,
+        label="Support Vectors"
+    )
+
+    ax.set_title(
+        "RBF Kernel Support Vector Distribution",
+        fontsize=14
+    )
+
+    ax.set_xlabel("Principal Component 1")
+    ax.set_ylabel("Principal Component 2")
+    ax.legend()
+    ax.grid(alpha=0.3)
+
+    fig.tight_layout()
+
+    canvas = FigureCanvasTkAgg(
+        fig,
+        master=window
+    )
+
+    canvas.draw()
+
+    canvas.get_tk_widget().pack(
+        fill=tk.BOTH,
+        expand=True
+    )
+
+    plt.close(fig)
+
+
+root = tk.Tk()
+root.title("Heart Disease SVM Analysis")
+root.geometry("850x720")
+root.configure(bg="#172E50")
+
+heading = tk.Label(
+    root,
+    text="HEART DISEASE SVM ANALYSIS",
+    font=("Arial", 22, "bold"),
+    bg="#172E50",
+    fg="white"
+)
+heading.pack(pady=20)
+
+subtitle = tk.Label(
+    root,
+    text="Non-Linear Medical Classification | Grid Search",
+    font=("Arial", 11),
+    bg="#172E50",
+    fg="#D5DDEB"
+)
+subtitle.pack()
+
+info_label = tk.Label(
+    root,
+    text="Loading Heart Dataset...",
+    font=("Arial", 10),
+    bg="#172E50",
+    fg="white"
+)
+info_label.pack(pady=10)
+
+status_label = tk.Label(
+    root,
+    text="Please Wait...",
+    font=("Arial", 11, "bold"),
+    bg="#172E50",
+    fg="#FFD166"
+)
+status_label.pack(pady=5)
+
+button_frame = tk.Frame(
+    root,
+    bg="#172E50"
+)
+button_frame.pack(pady=15)
+
+
+def create_button(parent, text, command):
+
+    return tk.Button(
+        parent,
+        text=text,
+        command=command,
+        font=("Arial", 10, "bold"),
+        bg="#F4BD35",
+        fg="#172E50",
+        activebackground="#FFD966",
+        activeforeground="#172E50",
+        width=29,
+        height=2,
+        relief="flat",
+        cursor="hand2"
+    )
+
+
+create_button(
+    button_frame,
+    "RUN SVM ANALYSIS",
+    run_analysis
+).grid(row=0, column=0, padx=10, pady=7)
+
+create_button(
+    button_frame,
+    "CONFUSION MATRIX COMPARISON",
+    show_confusion_matrices
+).grid(row=1, column=0, padx=10, pady=7)
+
+create_button(
+    button_frame,
+    "SUPPORT VECTOR DISTRIBUTION",
+    show_support_vectors
+).grid(row=2, column=0, padx=10, pady=7)
+
+create_button(
+    button_frame,
+    "EXIT APPLICATION",
+    root.destroy
+).grid(row=3, column=0, padx=10, pady=7)
+
+result_heading = tk.Label(
+    root,
+    text="MODEL PERFORMANCE RESULTS",
+    font=("Arial", 14, "bold"),
+    bg="#172E50",
+    fg="white"
+)
+result_heading.pack(pady=10)
+
+result_box = tk.Text(
+    root,
+    height=17,
+    width=85,
+    font=("Consolas", 10),
+    bg="#243F65",
+    fg="white",
+    insertbackground="white",
+    relief="flat",
+    padx=12,
+    pady=10
+)
+result_box.pack(padx=20, pady=5)
+
+result_box.insert(
+    tk.END,
+    "Heart Disease Dataset is loading automatically.\n\n"
+    "Click RUN SVM ANALYSIS to train both kernels."
+)
+
+root.after(500, load_dataset)
+
+root.mainloop()
