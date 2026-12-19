@@ -1,0 +1,227 @@
+import pandas as pd
+import numpy as np
+import matplotlib.pyplot as plt
+import tkinter as tk
+from tkinter import messagebox
+from matplotlib.backends.backend_tkagg import FigureCanvasTkAgg
+
+from sklearn.model_selection import train_test_split
+from sklearn.preprocessing import StandardScaler
+from sklearn.svm import SVC
+from sklearn.metrics import accuracy_score
+
+df = pd.read_csv("ionosphere.csv", header=None)
+
+print("First 5 Rows:")
+print(df.head())
+
+print("\nDataset Shape:")
+print(df.shape)
+
+X = df.iloc[:, :-1]
+y = df.iloc[:, -1]
+
+y = y.map({'g': 1, 'b': 0})
+
+if y.isnull().any():
+    raise ValueError("Unexpected target values found in dataset.")
+
+X = X.apply(pd.to_numeric, errors="coerce")
+
+if X.isnull().any().any():
+    raise ValueError("Missing or invalid feature values found.")
+
+X_train, X_test, y_train, y_test = train_test_split(
+    X,
+    y,
+    test_size=0.2,
+    random_state=42,
+    stratify=y
+)
+
+scaler = StandardScaler()
+
+X_train = scaler.fit_transform(X_train)
+X_test = scaler.transform(X_test)
+
+C_values = [0.1, 1, 10, 100]
+
+models = {}
+accuracies = {}
+support_vectors = {}
+
+for c in C_values:
+
+    model = SVC(kernel='linear', C=c)
+
+    model.fit(X_train, y_train)
+
+    y_pred = model.predict(X_test)
+
+    acc = accuracy_score(y_test, y_pred) * 100
+
+    models[c] = model
+    accuracies[c] = acc
+    support_vectors[c] = len(model.support_vectors_)
+
+    print("\nC Value:", c)
+    print("Accuracy:", round(acc, 2), "%")
+    print("Support Vectors:", len(model.support_vectors_))
+
+def show_results():
+
+    result = ""
+
+    for c in C_values:
+
+        result += (
+            f"C = {c}\n"
+            f"Accuracy = {accuracies[c]:.2f}%\n"
+            f"Support Vectors = {support_vectors[c]}\n\n"
+        )
+
+    messagebox.showinfo("SVM Results", result)
+
+
+def show_graph():
+
+    c_values = list(accuracies.keys())
+    acc_values = list(accuracies.values())
+
+    fig, ax = plt.subplots(figsize=(7, 4))
+
+    ax.plot(
+        c_values,
+        acc_values,
+        marker='o',
+        linewidth=2
+    )
+
+    ax.set_xscale('log')
+    ax.set_xlabel("C Values")
+    ax.set_ylabel("Accuracy (%)")
+    ax.set_title("SVM Accuracy for Different C Values")
+    ax.grid(True)
+
+    graph_window = tk.Toplevel(root)
+    graph_window.title("SVM Accuracy Graph")
+
+    canvas = FigureCanvasTkAgg(fig, master=graph_window)
+    canvas.draw()
+    canvas.get_tk_widget().pack(fill=tk.BOTH, expand=True)
+
+    plt.close(fig)
+
+def show_support_vectors():
+
+    c = float(c_var.get())
+
+    model = models[c]
+
+    X_visual = X_train[:, :2]
+
+    fig, ax = plt.subplots(figsize=(7, 5))
+
+    ax.scatter(
+        X_visual[:, 0],
+        X_visual[:, 1],
+        c=y_train,
+        cmap='coolwarm',
+        alpha=0.5,
+        label="Training Data"
+    )
+
+    sv = model.support_vectors_
+
+    ax.scatter(
+        sv[:, 0],
+        sv[:, 1],
+        s=100,
+        facecolors='none',
+        edgecolors='black',
+        linewidths=1.5,
+        label="Support Vectors"
+    )
+
+    ax.set_xlabel("Feature 1 (Scaled)")
+    ax.set_ylabel("Feature 2 (Scaled)")
+    ax.set_title(f"Support Vectors (C = {c})")
+    ax.legend()
+
+    graph_window = tk.Toplevel(root)
+    graph_window.title("Support Vectors")
+
+    canvas = FigureCanvasTkAgg(fig, master=graph_window)
+    canvas.draw()
+    canvas.get_tk_widget().pack(fill=tk.BOTH, expand=True)
+
+    plt.close(fig)
+
+root = tk.Tk()
+
+root.title("SVM Hard and Soft Margin")
+root.geometry("500x400")
+root.configure(bg="#e8f0fe")
+
+title = tk.Label(
+    root,
+    text="SVM Hard & Soft Margin",
+    font=("Arial", 18, "bold"),
+    bg="#e8f0fe"
+)
+title.pack(pady=20)
+
+label = tk.Label(
+    root,
+    text="Select C Value:",
+    font=("Arial", 12),
+    bg="#e8f0fe"
+)
+label.pack(pady=5)
+
+c_var = tk.StringVar(value="1")
+
+dropdown = tk.OptionMenu(
+    root,
+    c_var,
+    "0.1",
+    "1",
+    "10",
+    "100"
+)
+dropdown.config(font=("Arial", 11))
+dropdown.pack(pady=10)
+
+btn1 = tk.Button(
+    root,
+    text="Show SVM Results",
+    command=show_results,
+    width=25
+)
+btn1.pack(pady=10)
+
+btn2 = tk.Button(
+    root,
+    text="Show Accuracy Graph",
+    command=show_graph,
+    width=25
+)
+btn2.pack(pady=10)
+
+btn3 = tk.Button(
+    root,
+    text="Visualize Support Vectors",
+    command=show_support_vectors,
+    width=25
+)
+btn3.pack(pady=10)
+
+btn4 = tk.Button(
+    root,
+    text="Exit",
+    command=root.destroy,
+    width=25
+)
+btn4.pack(pady=10)
+
+root.mainloop()
